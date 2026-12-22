@@ -1,22 +1,31 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     let store: LightStore
+    /// Takes the contents of a tinytuya snapshot and returns the names of skipped devices.
+    /// `nil` when the lights are simulated.
+    let importLights: ((Data) throws -> [String])?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var coloringTileID: LightTile.ID?
+    @State private var editedGroup: LightGroup?
+    @State private var isImporting = false
+    @State private var importMessage: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
-                    if store.loadFailed, store.hasLoaded {
-                        Text("Couldn't refresh. Pull down to try again.")
+                    if let notice {
+                        Text(notice)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    section("Groups", tiles: store.groupTiles)
-                    section("Lights", tiles: store.lightTiles)
+                    if !store.lights.isEmpty {
+                        groupSection
+                        lightSection
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
@@ -29,6 +38,14 @@ struct ContentView: View {
         .task(id: scenePhase) {
             if scenePhase == .active { await store.refresh() }
         }
+        .sheet(item: $editedGroup) { group in
+            GroupEditor(group: group, lights: store.lights) { store.save($0) }
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { importFile($0) }
+        .alert(
+            importMessage ?? "",
+            isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })
+        ) {}
         .sheet(isPresented: isColoring) {
             if let tile = coloringTile {
                 ColorSheet(tile: tile) { store.setColor($0, of: tile) }
@@ -36,23 +53,77 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private func section(_ title: LocalizedStringKey, tiles: [LightTile]) -> some View {
-        if !tiles.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(tiles) { tile in
-                    LightTileView(
-                        tile: tile,
-                        onToggle: { store.toggle(tile) },
-                        onBrightness: { store.setBrightness($0, of: tile) },
-                        onColor: { coloringTileID = tile.id }
-                    )
+    private var groupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header("Groups", addLabel: "Add Group") {
+                editedGroup = LightGroup(id: UUID().uuidString, name: "", lightIDs: [])
+            }
+            ForEach(store.groupTiles) { tile in
+                tileView(tile).contextMenu {
+                    if let group = store.groups.first(where: { LightTile.id(for: $0) == tile.id }) {
+                        Button("Edit", systemImage: "pencil") { editedGroup = group }
+                        Button("Delete", systemImage: "trash", role: .destructive) { store.delete(group) }
+                    }
                 }
             }
+        }
+    }
+
+    private var lightSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header("Lights", addLabel: "Add Lights", add: importLights == nil ? nil : { isImporting = true })
+            ForEach(store.lightTiles) { tileView($0) }
+        }
+    }
+
+    private func header(
+        _ title: LocalizedStringKey, addLabel: LocalizedStringKey, add: (() -> Void)?
+    ) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let add {
+                Button(addLabel, systemImage: "plus", action: add)
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 32)
+                    .contentShape(.rect)
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private func tileView(_ tile: LightTile) -> some View {
+        LightTileView(
+            tile: tile,
+            onToggle: { store.toggle(tile) },
+            onBrightness: { store.setBrightness($0, of: tile) },
+            onColor: { coloringTileID = tile.id }
+        )
+    }
+
+    private var notice: LocalizedStringKey? {
+        guard store.hasLoaded, !store.lights.isEmpty else { return nil }
+        if store.loadFailed { return "Couldn't refresh. Pull down to try again." }
+        if !store.lights.contains(where: \.isReachable) {
+            return "None of your lights answered. Check that you're on your home Wi-Fi, and that Local Network is on for Lights in the Settings app."
+        }
+        return nil
+    }
+
+    private func importFile(_ result: Result<URL, any Error>) {
+        do {
+            let url = try result.get()
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            let skipped = try importLights?(Data(contentsOf: url)) ?? []
+            if !skipped.isEmpty {
+                importMessage = String(localized: "Skipped devices this app can't control: \(skipped.formatted())")
+            }
+            Task { await store.refresh() }
+        } catch {
+            importMessage = error.localizedDescription
         }
     }
 
@@ -60,7 +131,13 @@ struct ContentView: View {
     private var placeholder: some View {
         if store.hasLoaded {
             if store.lights.isEmpty {
-                ContentUnavailableView("No Lights", systemImage: "lightbulb")
+                ContentUnavailableView {
+                    Label("No Lights", systemImage: "lightbulb")
+                } description: {
+                    Text("Choose the snapshot.json file that tinytuya saved.")
+                } actions: {
+                    if importLights != nil { Button("Choose File") { isImporting = true } }
+                }
             }
         } else if store.loadFailed {
             ContentUnavailableView {
@@ -87,5 +164,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(store: LightStore(service: SimulatedLightService()))
+    ContentView(store: .simulated(), importLights: nil)
 }

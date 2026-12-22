@@ -6,6 +6,8 @@ struct LightTile: Identifiable, Hashable {
         case off, on, unreachable, failed
     }
 
+    static func id(for group: LightGroup) -> String { "group-\(group.id)" }
+
     let id: String
     let name: String
     let status: Status
@@ -24,7 +26,7 @@ extension LightTile {
     /// `members` are the group's lights. Returns `nil` for an empty group, which has nothing to control.
     init?(group: LightGroup, members: [Light], failed: Bool) {
         guard !members.isEmpty else { return nil }
-        self.init(id: "group-\(group.id)", name: group.name, lights: members, failed: failed)
+        self.init(id: Self.id(for: group), name: group.name, lights: members, failed: failed)
     }
 
     /// `lights` must not be empty.

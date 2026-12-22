@@ -5,7 +5,10 @@ Written 21 December 2026, moving from a Claude chat to Claude Code.
 ## Where things stand
 
 - The Xcode setup is finished. The SwiftUI template app ("Hello, world!") builds and runs on Wes's own iPhone 16.
-- The first version of the lights app is written. It controls simulated lights, not real ones yet.
+- The app controls Wes's six Tuya bulbs (protocol 3.5) directly over the home Wi-Fi. No cloud, no account.
+- Setup: run `python -m tinytuya wizard`, get `snapshot.json` onto the phone, and choose it in the app. **It contains the bulbs' keys, so never commit it.** The app keeps them in the Keychain.
+- Keys change when a bulb is paired again. Repeat the setup then.
+- To run without bulbs, add the launch argument `--simulated-lights`.
 
 ## Goal
 
@@ -13,7 +16,7 @@ A native iPhone app for Wes's own use, installed straight from Xcode. There is n
 
 What the app does: shows Wes's lights and light groups on one screen, and changes on/off, brightness and color. As simple as possible, with nothing else on screen.
 
-First screen: built, using simulated lights. The real connection goes in as another `LightService` (see `Services/LightService.swift`).
+Groups are made in the app and stored on the phone. SmartLife's own groups aren't read.
 
 ## Environment
 

@@ -9,20 +9,24 @@ import Observation
 @Observable
 final class LightStore {
     private(set) var lights: [Light] = []
-    private(set) var groups: [LightGroup] = []
+    private(set) var groups: [LightGroup]
     private(set) var failedLightIDs: Set<Light.ID> = []
     private(set) var hasLoaded = false
     private(set) var loadFailed = false
 
     @ObservationIgnored private let service: any LightService
+    @ObservationIgnored private let groupStorage: GroupStorage
+    @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var confirmed: [Light.ID: Light] = [:]
     @ObservationIgnored private var pending: [Light.ID: LightChange] = [:]
     @ObservationIgnored private var senders: [Light.ID: Task<Void, Never>] = [:]
     /// Counts the changes made to each light, so a slow refresh can't overwrite a newer change.
     @ObservationIgnored private var changeCounts: [Light.ID: Int] = [:]
 
-    init(service: any LightService) {
+    init(service: any LightService, groupStorage: GroupStorage) {
         self.service = service
+        self.groupStorage = groupStorage
+        groups = groupStorage.load()
     }
 
     var lightTiles: [LightTile] {
@@ -39,14 +43,39 @@ final class LightStore {
         }
     }
 
+    /// Adds a group, or replaces the one with the same ID.
+    func save(_ group: LightGroup) {
+        if let index = groups.firstIndex(where: { $0.id == group.id }) {
+            groups[index] = group
+        } else {
+            groups.append(group)
+        }
+        groupStorage.save(groups)
+    }
+
+    func delete(_ group: LightGroup) {
+        groups.removeAll { $0.id == group.id }
+        groupStorage.save(groups)
+    }
+
+    /// Loads the lights, then looks for any that didn't answer without making the caller wait.
     func refresh() async {
+        await load()
+        guard search == nil, lights.contains(where: { !$0.isReachable }) else { return }
+        search = Task {
+            if await service.findMissingLights() { await load() }
+            search = nil
+        }
+    }
+
+    private func load() async {
         let countsBefore = changeCounts
         let busyBefore = Set(senders.keys)
         do {
-            let home = try await service.loadHome()
+            let loadedLights = try await service.loadLights()
             let shown = Dictionary(uniqueKeysWithValues: lights.map { ($0.id, $0) })
             var newConfirmed: [Light.ID: Light] = [:]
-            lights = home.lights.map { loaded in
+            lights = loadedLights.map { loaded in
                 let changedMeanwhile = busyBefore.contains(loaded.id)
                     || changeCounts[loaded.id] != countsBefore[loaded.id]
                 if changedMeanwhile, let current = shown[loaded.id] {
@@ -58,7 +87,6 @@ final class LightStore {
                 return loaded
             }
             confirmed = newConfirmed
-            groups = home.groups
             hasLoaded = true
             loadFailed = false
         } catch {

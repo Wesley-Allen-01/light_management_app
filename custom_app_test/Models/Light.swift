@@ -18,7 +18,7 @@ struct Light: Identifiable, Hashable {
     var isReachable = true
 }
 
-struct LightGroup: Identifiable, Hashable {
+struct LightGroup: Identifiable, Hashable, Codable {
     let id: String
     var name: String
     var lightIDs: [Light.ID]

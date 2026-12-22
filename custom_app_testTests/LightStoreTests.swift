@@ -6,17 +6,18 @@ import Testing
 struct LightStoreTests {
     /// Records what it is sent, and can hold each request until the test releases it.
     final class FakeService: LightService {
-        var home: LightHome
+        var lights: [Light]
         var sent: [LightChange] = []
+        var searches = 0
         var failing = false
         var holdRequests = false
         var holdLoads = false
         private var waiting: [CheckedContinuation<Void, Never>] = []
 
-        init(home: LightHome) { self.home = home }
+        init(lights: [Light]) { self.lights = lights }
 
-        func loadHome() async throws -> LightHome {
-            let snapshot = home
+        func loadLights() async throws -> [Light] {
+            let snapshot = lights
             if holdLoads { await withCheckedContinuation { waiting.append($0) } }
             if failing { throw LightServiceError.notResponding }
             return snapshot
@@ -26,9 +27,15 @@ struct LightStoreTests {
             sent.append(change)
             if holdRequests { await withCheckedContinuation { waiting.append($0) } }
             if failing { throw LightServiceError.notResponding }
-            if let index = home.lights.firstIndex(where: { $0.id == lightID }) {
-                home.lights[index].apply(change)
+            if let index = lights.firstIndex(where: { $0.id == lightID }) {
+                lights[index].apply(change)
             }
+        }
+
+        func findMissingLights() async -> Bool {
+            searches += 1
+            for index in lights.indices { lights[index].isReachable = true }
+            return true
         }
 
         func waitForHeldRequest() async {
@@ -44,8 +51,8 @@ struct LightStoreTests {
     }
 
     private func makeStore(_ lights: [Light], groups: [LightGroup] = []) async -> (LightStore, FakeService) {
-        let service = FakeService(home: LightHome(lights: lights, groups: groups))
-        let store = LightStore(service: service)
+        let service = FakeService(lights: lights)
+        let store = LightStore(service: service, groupStorage: .temporary(groups))
         await store.refresh()
         return (store, service)
     }
@@ -60,10 +67,10 @@ struct LightStoreTests {
         store.toggle(store.lightTiles[0])
         #expect(store.lights[0].isOn)
         await service.waitForHeldRequest()
-        #expect(!service.home.lights[0].isOn)
+        #expect(!service.lights[0].isOn)
         service.release()
         await store.waitUntilIdle()
-        #expect(service.home.lights[0].isOn)
+        #expect(service.lights[0].isOn)
     }
 
     @Test func draggingSendsOnlyTheLatestBrightness() async {
@@ -123,15 +130,33 @@ struct LightStoreTests {
         await store.waitUntilIdle()
     }
 
-    @Test func groupSkipsUnreachableLights() async {
+    @Test func groupSkipsUnreachableLights() {
         let group = LightGroup(id: "g", name: "g", lightIDs: ["a", "b"])
-        let (store, _) = await makeStore(
-            [light("a", isOn: true, brightness: 60), light("b", isOn: true, brightness: 100, isReachable: false)],
-            groups: [group]
+        let members = [light("a", isOn: true, brightness: 60), light("b", isOn: true, brightness: 100, isReachable: false)]
+        let tile = LightTile(group: group, members: members, failed: false)
+        #expect(tile?.brightness == 60)
+        #expect(tile?.lightIDs == ["a"])
+    }
+
+    @Test func refreshLooksForUnreachableLights() async {
+        let (store, service) = await makeStore([light("a"), light("b", isReachable: false)])
+        while !store.lights.allSatisfy(\.isReachable) { await Task.yield() }
+        #expect(service.searches == 1)
+    }
+
+    @Test func groupsAreSavedAndDeleted() async {
+        var saved: [LightGroup] = []
+        let store = LightStore(
+            service: FakeService(lights: [light("a")]),
+            groupStorage: GroupStorage(load: { [] }, save: { saved = $0 })
         )
-        #expect(store.groupTiles[0].brightness == 60)
-        #expect(store.groupTiles[0].lightIDs == ["a"])
-        await store.waitUntilIdle()
+        var group = LightGroup(id: "g", name: "Den", lightIDs: ["a"])
+        store.save(group)
+        group.name = "Office"
+        store.save(group)
+        #expect(saved.map(\.name) == ["Office"])
+        store.delete(group)
+        #expect(saved.isEmpty)
     }
 
     @Test func dimmingTurnsALightOnAndStaysInRange() async {
