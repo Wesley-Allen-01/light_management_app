@@ -53,12 +53,12 @@ struct LightTileView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = max($0, 1) }
         .gesture(
             HorizontalPan(
+                isEnabled: isReachable,
                 onBegan: { brightnessAtDragStart = tile.isOn ? tile.brightness : 0 },
                 onChanged: { distance in
                     onBrightness(brightnessAtDragStart + Int((distance / width * 100).rounded()))
                 }
-            ),
-            isEnabled: isReachable
+            )
         )
         .disabled(!isReachable)
         .opacity(isReachable ? 1 : 0.5)
@@ -94,6 +94,7 @@ struct LightTileView: View {
 
 /// A sideways drag that leaves vertical drags to the scroll view around it.
 private struct HorizontalPan: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
     let onBegan: () -> Void
     let onChanged: (CGFloat) -> Void
 
@@ -105,6 +106,10 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
         let recognizer = UIPanGestureRecognizer()
         recognizer.delegate = context.coordinator
         return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
