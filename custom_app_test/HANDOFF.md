@@ -5,16 +5,18 @@ Written 21 December 2026, moving from a Claude chat to Claude Code.
 ## Where things stand
 
 - The Xcode setup is finished. The SwiftUI template app ("Hello, world!") builds and runs on Wes's own iPhone 16.
-- No app code has been written yet. Everything in the project is still the template.
-- **What to build has not been decided in this handoff. Ask Wes before writing features.**
+- The app controls Wes's six Tuya bulbs (protocol 3.5) directly over the home Wi-Fi. No cloud, no account.
+- Setup: run `python -m tinytuya wizard`, get `snapshot.json` onto the phone, and choose it in the app. **It contains the bulbs' keys, so never commit it.** The app keeps them in the Keychain.
+- Keys change when a bulb is paired again. Repeat the setup then.
+- To run without bulbs, add the launch argument `--simulated-lights`.
 
 ## Goal
 
 A native iPhone app for Wes's own use, installed straight from Xcode. There is no plan to put it on the App Store.
 
-What the app does: _(Wes to fill in, one or two sentences)_
+What the app does: shows Wes's lights and light groups on one screen, and changes on/off, brightness and color. As simple as possible, with nothing else on screen.
 
-First screen to build: _(Wes to fill in)_
+Groups are made in the app and stored on the phone. SmartLife's own groups aren't read.
 
 ## Environment
 
@@ -36,7 +38,7 @@ First screen to build: _(Wes to fill in)_
 | Signing team | Wesley Allen (Personal Team), free account |
 | UI | SwiftUI |
 | Minimum iOS | 27.0 |
-| Destinations | iPhone, iPad, Mac, Apple Vision (template default) |
+| Destinations | iPhone, iPad |
 | Git | Xcode shows a `main` branch |
 
 The template's files were `ContentView.swift`, `MyApp.swift` and `Assets`. The rename may have changed file and folder names, so check them.
@@ -61,8 +63,7 @@ The template's files were `ContentView.swift`, `MyApp.swift` and `Assets`. The r
    ```
 
 2. If the template isn't committed yet, commit it, so there is a clean point to return to.
-3. Ask Wes to fill in the Goal section.
-4. Build one screen, run it on the phone, then move on.
+3. Build one screen, run it on the phone, then move on.
 
 ## Build and run
 
@@ -99,6 +100,4 @@ If signing fails from the terminal, have Wes click Run in Xcode once. macOS may 
 
 ## Optional cleanup
 
-- Remove the unused Mac and Apple Vision destinations if the app is iPhone only.
-- Delete the `#Playground` block in `ContentView.swift`.
-- Set a display name, or the phone will show the project name under the icon.
+- Rename the project and target. The phone already shows "Lights" under the icon.

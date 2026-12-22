@@ -1,0 +1,10 @@
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+
+# Files tinytuya saves. They contain the bulbs' keys.
+snapshot.json
+devices.json
+tinytuya.json
+tuya-raw.json
