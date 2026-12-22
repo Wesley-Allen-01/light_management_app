@@ -27,6 +27,8 @@ struct ContentView: View {
                         lightSection
                     }
                 }
+                // Without lights there is nothing to give the scroll view a width, and the overlay needs one.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
             }
