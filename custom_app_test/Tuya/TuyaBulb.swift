@@ -102,7 +102,7 @@ enum BulbStatus {
     }
 
     /// Twelve hex digits: four each for hue, saturation and value.
-    private static func parseHSV(_ text: String) -> (hue: Int, saturation: Int, value: Int)? {
+    private nonisolated static func parseHSV(_ text: String) -> (hue: Int, saturation: Int, value: Int)? {
         guard text.count == 12, let packed = Int(text, radix: 16) else { return nil }
         return (packed >> 32, packed >> 16 & 0xffff, packed & 0xffff)
     }
